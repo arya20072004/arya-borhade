@@ -19,3 +19,6 @@ tests/_tmp/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Personal working notes (raw material for DECISIONS.md; kept out of the repo)
+notes/

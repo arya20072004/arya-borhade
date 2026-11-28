@@ -67,6 +67,15 @@ def annotate_with_log(flags: list[Flag], log: list[dict]) -> None:
         if len(text) > 70:
             text = text[:67].rsplit(" ", 1)[0] + "..."
         f.note = f.note.rstrip(".") + f' (log {e["date"]:%Y-%m-%d}: "{text}").'
+        # A bias that builds up gradually is only *statistically* visible some
+        # days after it begins. If the volunteers wrote down a change to that
+        # very thing shortly before, exclude from that date: losing a few good
+        # days costs less than letting biased ones into the summary.
+        if f.check == "temp_radiation" and f.action == "exclude" and e["date"] < f.start.normalize():
+            detected = f.start
+            f.start = e["date"]
+            f.note = (f.note.rstrip(".") + f"; clearly detectable from {detected:%Y-%m-%d}, "
+                      f"excluded from the log date to be safe.")
 
 
 def write_csv(flags: list[Flag], path: Path) -> None:
