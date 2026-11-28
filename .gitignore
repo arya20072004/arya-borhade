@@ -1,0 +1,21 @@
+# The data pack is for this assignment only and must never be committed.
+data_pack/
+ridgeline_data_pack*/
+*.zip
+*.nmea
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Test scratch output
+tests/_tmp/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
