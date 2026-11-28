@@ -27,6 +27,7 @@ Checks run in this order because later ones depend on earlier ones (see `qc/pipe
 |---|---|---|
 | `metadata.py` | GPS fix vs install sheet (position, height), install date, logging interval | wrong coordinates on the sheet |
 | `timing.py` | logger timestamp vs GPS RMC time, record by record | logger clock jumped / drifted (corrected) |
+| `timing.py` | no usable GPS: when the sunshine peaks vs the GPS-checked stations, per stretch of file between time jumps | clock errors on loggers without GPS (corrected to ~15 min) |
 | `timing.py` | repeated timestamps: identical (keep one) vs conflicting (exclude) | re-sent days |
 | `timing.py` | regular 10-min grid, runs of 30+ min missing | comms outages |
 | `values.py` | hard physical limits, logger error codes (85, -40...), two-sided spikes | dead / unplugged sensors |
@@ -34,7 +35,7 @@ Checks run in this order because later ones depend on earlier ones (see `qc/pipe
 | `values.py` | RH at 100 % for 12 h+ while neighbours are dry | wet / failed humidity sensor |
 | `values.py` | sunlight at night or above clear-sky maximum (1 h timing slack) | sun sensor / clock problems |
 | `peers.py` | pressure reduced to a common height (hypsometric), compared with neighbours; sudden steps | swapped / uncalibrated barometer |
-| `peers.py` | wind total vs neighbours, sudden scale change; snapped to unit factors (3.6, 1.852, 1.609) | anemometer swapped, wrong units |
+| `peers.py` | wind total vs neighbours, sudden scale change; snapped to the nearest unit factor (3.6, 1.852, 1.609). Clearest fault first, then that station is removed from the reference and the rest re-checked | anemometer swapped, wrong units |
 | `peers.py` | temperature vs neighbours (lapse-rate adjusted): slope against sunshine pooled over 7 days | radiation shield / reflection warm bias |
 | `peers.py` | temperature sudden offsets; gradual departures reported as `keep` (weather) | sensor swaps vs real local weather |
 | `peers.py` | daily sunshine vs neighbours | covered / shaded sun sensor |
@@ -44,8 +45,30 @@ Checks run in this order because later ones depend on earlier ones (see `qc/pipe
 
 Every neighbour comparison uses the median of the *other* stations and ignores points
 already excluded, so one broken station can't distort the reference. A change is called a
-fault only when it is *sudden*: the jump at the break must be many times bigger than such
-jumps normally are at that station. Gradual departures are left as weather.
+fault only when it is *sudden* (the jump at the break is many times bigger than such jumps
+normally are at that station, or it jumps in and back out by the same amount) and *lasting*
+(2+ days; instrument faults persist, weather blips don't). Gradual departures are reported
+as `keep`.
+
+## Testing on packs it has never seen
+
+```
+python tests/fault_injection.py path/to/ridgeline_data_pack
+```
+
+Builds three test packs from the real one in `tests/_tmp/` (git-ignored), plants known
+faults that differ in station, date, size and kind from the real ones, runs the checker
+and scores it against the answer key: right station, channel, time, diagnosis and action.
+
+| Pack | What it tests |
+|---|---|
+| A | 13 fault kinds: barometer offset, knots-as-km/h, clock 1 h ahead, frozen sensor, wet RH sensor, blocked gauge, snow on sun sensor, error code, sensor swapped and restored, sunshine warm bias, gap, conflicting duplicates, sheet longitude typo |
+| B | clock 7 h behind with the GPS file missing (only the sun can tell) |
+| C | a different network: 6 stations, new ids, every date a year later (GPS sentence dates rewritten with new checksums), pressure and mph faults |
+
+Current result: 16/16 planted faults found, 0 false alarms, 0 of the real pack's flags lost.
+It also reports false alarms against the real pack's own flags; several thresholds below
+were set because an earlier version raised false alarms here (see `ai_logs/`).
 
 `correct` rows say how in the note. Times in `flags.csv` are true UTC, i.e. after any clock
 correction. Volunteer log entries are quoted in the note when one on the same topic falls in
@@ -57,6 +80,17 @@ the flagged period.
   daily figures for those dates are incomplete.
 - When a station's level changes, the segment that agrees best with the neighbours (after
   allowing for height) is taken as correct.
+
+## Known limits
+
+- A fault present **from the very start** of a record (e.g. an anemometer in the wrong units
+  all along) can't be found by neighbour comparison: nothing shows what normal was. With a
+  short normal stretch the correction factor is rough, and the note says so.
+- Wind ratios between a ridge-top and valley station swing 2-3x for days in real storms, so
+  a wind scale change that is *not* a unit conversion is only flagged at 3x+ for 3+ days.
+- When a sensor fault coincides with unusual weather, the flagged period can be shorter
+  than the real fault (the weather hides part of it).
+- Most thresholds were tuned on one six-week spring pack from one region.
 
 ## What I did not get to
 

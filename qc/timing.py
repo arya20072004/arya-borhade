@@ -118,6 +118,79 @@ def correct_clock(st: Station, flags: list[Flag]) -> pd.DataFrame:
     return raw
 
 
+def _has_gps_clock(st: Station) -> bool:
+    g = st.gps
+    return g is not None and int(((g.kind == "RMC") & g.valid & g.gps_t.notna()).sum()) >= 24
+
+
+def _sun_deviation(t: pd.Series, ghi: pd.Series, st: Station) -> pd.Series:
+    """Per day: (time of the sunshine peak on these timestamps) - solar noon, hours."""
+    s = pd.Series(ghi.to_numpy(), index=pd.DatetimeIndex(t)).sort_index()
+    s = s[~s.index.duplicated(keep="first")]
+    c = solar.ghi_centroid_solar_day(s, st.lon, st.interval_min).dropna()
+    return c - solar.solar_noon_utc_hours(c.index, st.lon)
+
+
+def solar_clock_correction(stations: dict[str, Station], recs: dict[str, pd.DataFrame],
+                           flags: list[Flag]) -> None:
+    """Clock check for loggers WITHOUT usable GPS: the sun is the clock.
+
+    The file is cut wherever its time jumps (backwards, or forwards by more
+    than an hour). For each piece, compare when the sunshine peaks with when
+    it peaks at the GPS-checked stations on the same days (the pack's
+    sunshine values themselves are not exactly centred on solar noon, so the
+    comparison must be relative). A whole offset of 45 min or more is
+    corrected to the nearest quarter hour."""
+    ref_parts = []
+    for sid, r in recs.items():
+        st = stations[sid]
+        if _has_gps_clock(st) and "ghi_wm2" in r and np.isfinite(st.lon):
+            ref_parts.append(_sun_deviation(r.t, r.ghi_wm2, st).rename(sid))
+    ref = pd.concat(ref_parts, axis=1).median(axis=1) if ref_parts else None
+    for sid, r in recs.items():
+        st = stations[sid]
+        if _has_gps_clock(st) or "ghi_wm2" not in r or not np.isfinite(st.lon):
+            continue
+        dt = r.t_logger.diff()
+        cut = (dt < -st.step / 2) | (dt > pd.Timedelta(hours=1))
+        piece = cut.cumsum()
+        for p, idx in r.groupby(piece).groups.items():
+            part = r.loc[idx]
+            dev = _sun_deviation(part.t_logger, part.ghi_wm2, st)
+            if ref is not None:
+                dev = (dev - ref.reindex(dev.index)).dropna()
+                limit = 0.75
+            else:
+                limit = 1.0  # no reference: absolute test, wider margin
+            if len(dev) < 2 or abs(dev.median()) < limit:
+                continue
+            # The day windows assume roughly-right times, so a big offset
+            # cuts the sunny period in two and is underestimated. Shift by
+            # the estimate and measure again until it stops changing.
+            total = float(dev.median())
+            for _ in range(4):
+                d2 = _sun_deviation(part.t_logger - pd.Timedelta(hours=total), part.ghi_wm2, st)
+                if ref is not None:
+                    d2 = (d2 - ref.reindex(d2.index)).dropna()
+                if len(d2) < 2 or abs(d2.median()) < 0.05:
+                    break
+                total += float(d2.median())
+            dev = dev * 0 + total
+            hours = round(total * 4) / 4
+            r.loc[idx, "offset_s"] = hours * 3600
+            r.loc[idx, "t"] = (part.t_logger - pd.Timedelta(hours=hours)).dt.round(st.step)
+            behind = hours < 0
+            flags.append(Flag(
+                sid, "all", r.loc[idx, "t"].min(), r.loc[idx, "t"].max(),
+                f"logger clock {_fmt_h(hours * 3600)} {'behind' if behind else 'ahead of'} UTC (no GPS)",
+                "correct",
+                f"No usable GPS, but on {len(dev)} days the sunshine peaks {abs(dev.median()):.1f} h "
+                f"{'earlier' if behind else 'later'} on this logger's clock than at the GPS-checked stations; "
+                f"{'add' if behind else 'subtract'} {_fmt_h(hours * 3600)} from logger time "
+                f"{part.t_logger.iloc[0]:%Y-%m-%d %H:%M} (good to about 15 min; times here already corrected).",
+                check="clock_solar"))
+
+
 def _solar_shift_note(st: Station, raw: pd.DataFrame, run: pd.DataFrame) -> str:
     """Independent confirmation from the sunlight curve, if available."""
     if "ghi_wm2" not in raw.columns or not np.isfinite(st.lon):
@@ -218,7 +291,9 @@ def solar_timing_check(stations: dict[str, Station], flags: list[Flag]) -> None:
     for sid, st in stations.items():
         if st.df is None or "ghi_wm2" not in st.df or not np.isfinite(st.lon):
             continue
-        c = solar.ghi_centroid_solar_day(st.masked("ghi_wm2"), st.lon, st.interval_min)
+        # unmasked on purpose: a clock error makes sunshine look "wrong" to the
+        # single-station sun checks, which must not hide the evidence from this one
+        c = solar.ghi_centroid_solar_day(st.df["ghi_wm2"], st.lon, st.interval_min)
         noon = pd.Series(solar.solar_noon_utc_hours(c.index, st.lon), index=c.index)
         dev[sid] = c - noon
     if len(dev) < 3:
@@ -233,7 +308,7 @@ def solar_timing_check(stations: dict[str, Station], flags: list[Flag]) -> None:
             if len(rr) < 2:
                 continue
             st = stations[sid]
-            already = any(f.station_id == sid and f.check == "clock_gps" and
+            already = any(f.station_id == sid and f.check in ("clock_gps", "clock_solar") and
                           f.start <= rr.index.max() + pd.Timedelta(days=1) and
                           f.end >= rr.index.min() for f in flags)
             if already:
@@ -245,4 +320,4 @@ def solar_timing_check(stations: dict[str, Station], flags: list[Flag]) -> None:
                 f"On {len(rr)} days the sunshine peaks {abs(shift):.1f} h "
                 f"{'later' if shift > 0 else 'earlier'} than at the other stations (relative to "
                 "solar noon) and GPS does not explain it; check the logger clock and the listed longitude.",
-                check="clock_solar"))
+                check="clock_residual"))

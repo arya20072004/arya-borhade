@@ -76,7 +76,9 @@ def _level_shift_flags(st, sid, channel, resid10, coarse, breaks, flags, unit, w
         if i == base:
             continue
         shift = level - b_level
-        if abs(shift) < min_shift:
+        # an instrument fault (new board, bad calibration) persists for days;
+        # a one-day blip against the neighbours is weather
+        if abs(shift) < min_shift or (e - a) < pd.Timedelta(days=2):
             continue
         # was the change sudden (sensor swap / fault) or gradual (weather)?
         # Sudden = the jump at the edge carries most of the shift AND is far
@@ -87,6 +89,14 @@ def _level_shift_flags(st, sid, channel, resid10, coarse, breaks, flags, unit, w
         if i < len(segs) - 1:
             edges.append(refined[i])
         sharp = any(abs(d) >= 0.6 * abs(shift) and z >= 6 for _, d, z in edges)
+        if not sharp and len(edges) == 2:
+            # in and out of a bump: two jumps of opposite sign, each carrying
+            # the shift - weather rarely does that, a swapped-and-restored
+            # sensor does
+            (_, d1, z1), (_, d2, z2) = edges
+            sharp = (np.sign(d1) == -np.sign(d2) and min(z1, z2) >= 3.5
+                     and min(abs(d1), abs(d2)) >= 0.6 * abs(shift)
+                     and (e - a) >= pd.Timedelta(days=3))
         seg_std = resid10[a:e].resample("1h").mean().std()
         base_std = resid10[segs[base][0]:segs[base][1]].resample("1h").mean().std()
         if not sharp:
@@ -122,10 +132,9 @@ UNIT_FACTORS = [(3.6, "readings look like m/s logged as km/h: multiply by 3.6"),
                 (1.609, "readings look like mph: multiply by 1.609")]
 
 
-def wind_check(stations: dict[str, Station], flags: list[Flag]) -> None:
-    W = _frame(stations, "wind_kmh")
-    if W.shape[1] < 3:
-        return
+def _wind_candidates(stations, W: pd.DataFrame) -> list[dict]:
+    """Possible scale changes at every station, against current neighbours."""
+    out = []
     for sid in W:
         st = stations[sid]
         peer = _others(W, sid)
@@ -139,7 +148,7 @@ def wind_check(stations: dict[str, Station], flags: list[Flag]) -> None:
             continue
         x10 = np.log((W[sid].rolling(6, min_periods=3).mean() + 0.5) /
                      (peer.rolling(6, min_periods=3).mean() + 0.5))
-        refined = [refine_break(x10, b, pd.Timedelta(hours=12), pd.Timedelta(hours=6))[0] for b in breaks]
+        refined = [refine_break(x10, b, pd.Timedelta(hours=12), pd.Timedelta(hours=12))[0] for b in breaks]
         edges = [W.index.min()] + refined + [W.index.max() + st.step]
         # level of each segment = total wind here / total at the neighbours.
         # (A median of short-window ratios is biased by calm spells.)
@@ -148,27 +157,60 @@ def wind_check(stations: dict[str, Station], flags: list[Flag]) -> None:
             m = (W.index >= a) & (W.index < b) & W[sid].notna() & peer.notna()
             if m.sum() < 36:
                 continue
-            segs.append((a, b - st.step, float(W[sid][m].sum() / peer[m].sum()), int(m.sum())))
+            segs.append((a, b - st.step, float(W[sid][m].sum() / peer[m].sum())))
         if len(segs) < 2:
             continue
         base = min(range(len(segs)), key=lambda i: abs(np.log(segs[i][2])))
-        for i, (a, e, ratio, n) in enumerate(segs):
+        for i, (a, e, ratio) in enumerate(segs):
             if i == base:
                 continue
             factor = segs[base][2] / ratio
             if abs(np.log(factor)) < np.log(1.6):
                 continue
-            match = next((txt for f, txt in UNIT_FACTORS if abs(np.log(factor / f)) < np.log(1.08)), None)
-            if match:
-                act, tail = "correct", f"{match} (best fit from neighbours: x{factor:.2f})."
-            else:
-                act, tail = "exclude", f"no standard unit explains a factor of {factor:.2f}, so exclude."
-            flags.append(Flag(
-                sid, "wind_kmh", a, e, f"wind speed scale changed (x{1 / factor:.2f})", act,
-                f"From {a:%Y-%m-%d %H:%M} total wind here is {ratio:.2f} of the other stations' "
-                f"median against {segs[base][2]:.2f} in the rest of the record, an abrupt change; {tail}",
-                check="wind_scale"))
-            st.exclude("wind_kmh", a, e)
+            near = min(UNIT_FACTORS, key=lambda u: abs(np.log(factor / u[0])))
+            unit = near if abs(np.log(factor / near[0])) < np.log(1.12) else None
+            base_days = sum((sb - sa) / pd.Timedelta(days=1) for j, (sa, sb, _) in enumerate(segs) if j == base)
+            out.append(dict(sid=sid, a=a, e=e, ratio=ratio, base=segs[base][2], factor=factor, unit=unit,
+                            base_days=base_days))
+    return out
+
+
+def wind_check(stations: dict[str, Station], flags: list[Flag]) -> None:
+    """Wind speed scale changes (new anemometer, wrong units).
+
+    One broken station shifts the neighbour median that every other station
+    is compared with, which can make a healthy station look broken. So this
+    works like a person would: accept the most convincing fault, remove that
+    station's bad stretch from the reference, and look again. A change that
+    is exactly a unit conversion is the most convincing; an unexplained
+    factor must be at least x3 and last 3 days to be called a fault at all."""
+    for _ in range(12):
+        W = _frame(stations, "wind_kmh")
+        if W.shape[1] < 3:
+            return
+        cands = _wind_candidates(stations, W)
+        unit = [c for c in cands if c["unit"]]
+        # without a unit to explain it, only a big, lasting change counts:
+        # ridge-top and valley winds can differ 2-3x for days in real storms
+        other = [c for c in cands if not c["unit"] and abs(np.log(c["factor"])) >= np.log(3.0)
+                 and (c["e"] - c["a"]) >= pd.Timedelta(days=3)]
+        pick = (max(unit, key=lambda c: abs(np.log(c["factor"]))) if unit else
+                max(other, key=lambda c: abs(np.log(c["factor"]))) if other else None)
+        if pick is None:
+            return
+        c, st = pick, stations[pick["sid"]]
+        if c["unit"]:
+            short = (f"; only {c['base_days']:.0f} days of normal record to compare with, so the fit is rough"
+                     if c["base_days"] < 7 else "")
+            act, tail = "correct", f"{c['unit'][1]} (best fit from neighbours: x{c['factor']:.2f}{short})."
+        else:
+            act, tail = "exclude", f"no standard unit explains a factor of {c['factor']:.2f}, so exclude."
+        flags.append(Flag(
+            c["sid"], "wind_kmh", c["a"], c["e"], f"wind speed scale changed (x{1 / c['factor']:.2f})", act,
+            f"From {c['a']:%Y-%m-%d %H:%M} total wind here is {c['ratio']:.2f} of the other stations' "
+            f"median against {c['base']:.2f} in the rest of the record, an abrupt change; {tail}",
+            check="wind_scale"))
+        st.exclude("wind_kmh", c["a"], c["e"])
 
 
 # ------------------------------------------------------------- temperature
@@ -219,8 +261,13 @@ def temperature_checks(stations: dict[str, Station], flags: list[Flag]) -> None:
         for sid in S:
             rel = (S[sid] - S.drop(columns=sid).median(axis=1)).dropna()
             hot = rel > 2.5
-            if hot.sum() < 3:
+            # must persist for a week (one-day gaps allowed): a few odd days
+            # are weather, e.g. snow lying at one station only
+            filled = hot | (hot.shift(1, fill_value=False) & hot.shift(-1, fill_value=False))
+            run_len = filled.groupby((filled != filled.shift()).cumsum()).transform("sum")
+            if not (run_len[filled] >= 7).any():
                 continue
+            hot = filled & (run_len >= 7)
             first = hot[hot].index.min()
             onset = first
             for d, v in rel[rel.index < first][::-1].items():

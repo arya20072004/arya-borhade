@@ -7,7 +7,9 @@
 3. values     - single-station checks (impossible values, error codes,
                 stuck sensors). These mark points as excluded so that...
 4. peers/rain - ...the comparisons with neighbours use only good points.
-5. sun timing - last, on the cleaned and clock-corrected sunlight.
+Sun timing runs twice: once on the raw records of loggers without GPS
+(to correct their clocks before anything else), and once on the grid as a
+safety net, before the single-station sun checks can mask the evidence.
 """
 from __future__ import annotations
 
@@ -34,8 +36,9 @@ def run(pack: Path, verbose: bool = True) -> list[Flag]:
     for sid, st in stations.items():
         if st.raw is None or st.raw.empty:
             continue
-        r = timing.correct_clock(st, flags)
-        recs[sid] = timing.dedupe(st, r, flags)
+        recs[sid] = timing.correct_clock(st, flags)
+    timing.solar_clock_correction(stations, recs, flags)
+    recs = {sid: timing.dedupe(stations[sid], r, flags) for sid, r in recs.items()}
     if not recs:
         raise SystemExit("No station data found - is this the pack folder (with data/*.csv)?")
     start = min(r.t.min() for r in recs.values())
@@ -44,6 +47,7 @@ def run(pack: Path, verbose: bool = True) -> list[Flag]:
         timing.build_grid(stations[sid], r, start, end, flags)
 
     live = {s: st for s, st in stations.items() if st.df is not None}
+    timing.solar_timing_check(live, flags)
     for st in live.values():
         values.missing_values(st, flags)
         values.hard_limits_and_spikes(st, flags)
@@ -60,7 +64,11 @@ def run(pack: Path, verbose: bool = True) -> list[Flag]:
     peers.sunlight_check(live, flags)
     for st in live.values():
         values.sunlight_vs_sun(st, flags)
-    timing.solar_timing_check(live, flags)
+    # where the clock itself is known to be wrong, "sun at night" is a
+    # symptom of that, not a second problem
+    clocks = [f for f in flags if f.check == "clock_residual"]
+    flags = [f for f in flags if not (f.check == "ghi_sun" and any(
+        c.station_id == f.station_id and c.start <= f.end and c.end >= f.start for c in clocks))]
 
     flags = merge(flags)
     annotate_with_log(flags, log)

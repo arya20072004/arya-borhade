@@ -26,6 +26,30 @@ def _best_split(y: np.ndarray, min_size: int):
     return int(k[i]), float(shift[i]), float(score[i])
 
 
+def _best_bump(y: np.ndarray, min_size: int):
+    """Best inner segment [i, j) that differs from everything outside it.
+    A fault that starts and later stops (sensor swapped, then swapped back)
+    is invisible to a single split: its effect averages out on both sides."""
+    n = len(y)
+    if n < 3 * min_size:
+        return None, None, 0.0, 0.0
+    c = np.concatenate([[0.0], np.cumsum(y)])
+    total = c[-1]
+    best = (None, None, 0.0, 0.0)
+    for i in range(min_size, n - 2 * min_size + 1):
+        j = np.arange(i + min_size, n - min_size + 1)
+        n_in = j - i
+        n_out = n - n_in
+        m_in = (c[j] - c[i]) / n_in
+        m_out = (total - (c[j] - c[i])) / n_out
+        d = m_in - m_out
+        s = np.abs(d) * np.sqrt(n_in * n_out / n)
+        k = int(np.argmax(s))
+        if s[k] > best[3]:
+            best = (i, int(j[k]), float(d[k]), float(s[k]))
+    return best
+
+
 def find_steps(y: pd.Series, min_size: int, min_shift: float, z: float = 6.0,
                max_depth: int = 3) -> list[pd.Timestamp]:
     """Break times (first timestamp of each new level)."""
@@ -42,6 +66,13 @@ def find_steps(y: pd.Series, min_size: int, min_shift: float, z: float = 6.0,
         if depth > max_depth:
             return
         k, shift, score = _best_split(v[lo:hi], min_size)
+        bi, bj, bshift, bscore = _best_bump(v[lo:hi], min_size)
+        if bi is not None and bscore > 1.2 * score and abs(bshift) >= min_shift and bscore / sigma >= z:
+            breaks.extend([lo + bi, lo + bj])
+            rec(lo, lo + bi, depth + 1)
+            rec(lo + bi, lo + bj, depth + 1)
+            rec(lo + bj, hi, depth + 1)
+            return
         if k is None:
             return
         if abs(shift) >= min_shift and score / sigma >= z:

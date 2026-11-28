@@ -18,7 +18,8 @@ def merge(flags: list[Flag], gap: pd.Timedelta = pd.Timedelta(hours=1)) -> list[
     for f in flags:
         p = out[-1] if out else None
         if (p and p.station_id == f.station_id and p.channel == f.channel and p.check == f.check
-                and p.issue == f.issue and p.action == f.action and f.start <= p.end + gap
+                and p.issue == f.issue and p.action == f.action
+                and f.start <= p.end + (pd.Timedelta(hours=30) if f.check == "ghi_sun" else gap)
                 and p.check not in ("limits",)):
             p.end = max(p.end, f.end)
         else:
