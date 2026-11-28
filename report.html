@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridgeline network health</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #ffffff;
+    --desk: #e9e7e2;
+    --ink: #1c2333;
+    --ink-2: #4a5263;
+    --ink-3: #7a8191;
+    --rule: #d9dce1;
+    --rule-strong: #1c2333;
+    --tint: #f5f3ee;
+    --warm: #e4692a;
+    --ok: #0a8f1f;
+    --fix: #f2a600;
+    --out: #d23a3b;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: "IBM Plex Sans", system-ui, "Segoe UI", Arial, sans-serif;
+  }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { background: var(--desk); }
+  body { margin: 0; color: var(--ink); background: var(--desk); font-family: var(--serif);
+         font-size: 9.3pt; line-height: 1.36; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sheet { width: 210mm; height: 297mm; margin: 10mm auto; background: var(--paper); padding: 11mm 13mm 9mm;
+           position: relative; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  @media print { html, body { background: var(--paper); } .sheet { margin: 0; box-shadow: none; page-break-after: always; } }
+  @media screen and (max-width: 820px) {
+    .sheet { width: auto; height: auto; margin: 0; padding: 16px; overflow: visible; }
+    .cols, .two, .bottom { display: block !important; }
+    .gridwrap { overflow-x: auto; }
+  }
+
+  /* masthead */
+  .mast { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--sans);
+          font-size: 7.6pt; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+          border-bottom: 2px solid var(--rule-strong); padding-bottom: 2.2mm; }
+  .mast b { color: var(--ink); font-weight: 600; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: 20pt; line-height: 1.1; margin: 3.4mm 0 1mm; letter-spacing: -.01em; }
+  .dek { font-size: 10.2pt; color: var(--ink-2); margin: 0 0 2.5mm; max-width: 150mm; }
+
+  /* numbered decisions */
+  .q { display: grid; grid-template-columns: 11mm 1fr; column-gap: 2mm; border-top: 1px solid var(--rule); padding-top: 2.6mm; margin-top: 1.6mm; }
+  .num { font-family: var(--sans); font-weight: 600; font-size: 19pt; line-height: 1; color: var(--ink); }
+  .ask { font-family: var(--sans); font-size: 7.6pt; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .6mm; }
+  h2 { font-size: 14pt; line-height: 1.15; margin: 0 0 1.6mm; font-weight: 600; }
+  p { margin: 0 0 1.8mm; }
+  .lead { font-size: 9.9pt; }
+
+  .figure { margin: 1mm 0 2.2mm; }
+  .figure svg { width: 100%; height: auto; display: block; font-family: var(--sans); }
+  .figcap { font-family: var(--sans); font-size: 7.8pt; color: var(--ink-2); margin: 0 0 .8mm; }
+  .figcap b { color: var(--ink); font-weight: 600; }
+  svg .tick { font-size: 9px; fill: var(--ink-3); }
+  svg .note { font-size: 9.5px; fill: var(--ink-2); }
+  svg .note.strong { fill: var(--ink); font-weight: 600; }
+
+  .two { display: grid; grid-template-columns: 1.35fr 1fr; column-gap: 6mm; }
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 6.5mm; margin-bottom: 1.2mm; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: .1mm; width: 4.4mm; height: 4.4mm; border-radius: 50%;
+                        background: var(--ink); color: #fff; font: 600 7pt/4.4mm var(--sans); text-align: center; }
+  .label { font-family: var(--sans); font-size: 7.6pt; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); margin: 0 0 1.2mm; }
+  .aside { background: var(--tint); padding: 3mm 3.4mm; border-radius: 1.5mm; }
+  .aside p:last-child { margin-bottom: 0; }
+
+  /* the grid */
+  .gridwrap { margin-top: 1.5mm; }
+  table.grid { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 7.9pt; table-layout: fixed; }
+  
+  .grid th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 7.3pt; letter-spacing: .03em;
+             padding: 0 1.4mm 1.2mm; border-bottom: 1px solid var(--rule-strong); vertical-align: bottom; }
+  .grid td { padding: 1.05mm 1.4mm; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  .grid td.st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid td.st b { font-weight: 600; }
+  .grid td.st span { color: var(--ink-3); }
+  .grid td.nt { color: var(--ink-2); font-family: var(--serif); font-size: 8.4pt; line-height: 1.25; }
+  .m { display: inline-flex; align-items: center; gap: 1.2mm; }
+  .m small { line-height: 1.15; white-space: nowrap; }
+  .m i { font-style: normal; width: 3.7mm; height: 3.7mm; border-radius: 50%; display: inline-block; text-align: center;
+         font: 700 6.4pt/3.7mm var(--sans); color: #fff; flex: none; }
+  .ok i { background: var(--ok); }
+  .fix i { background: var(--fix); color: #111; }
+  .out i { background: var(--out); }
+  .m small { font-size: 7.3pt; color: var(--ink); }
+  .gridnote { font-size: 8.4pt; color: var(--ink-2); margin: 1.2mm 0 0; }
+  .key { display: flex; gap: 5mm; font-family: var(--sans); font-size: 7.6pt; color: var(--ink-2); margin: 1.2mm 0 0; }
+
+  .foot { position: absolute; left: 13mm; right: 13mm; bottom: 7mm; font-family: var(--sans); font-size: 7pt; color: var(--ink-3);
+          display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 1.4mm; }
+
+  /* page 2 */
+  h3 { font-family: var(--sans); font-size: 7.8pt; letter-spacing: .07em; text-transform: uppercase; margin: 0 0 2mm; color: var(--ink-2); font-weight: 600; }
+  .cols { column-count: 2; column-gap: 7mm; }
+  .stn { break-inside: avoid; margin: 0 0 2.6mm; }
+  .stn .hd { font-family: var(--sans); font-size: 8.6pt; font-weight: 600; margin-bottom: .5mm; display: flex; gap: 2mm; align-items: baseline; }
+  .stn .hd .id { display: inline-block; min-width: 7.5mm; }
+  .stn .hd .tag { font-weight: 500; font-size: 7pt; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin-left: auto; }
+  .stn p { margin: 0 0 1mm; }
+  .stn .figure { margin: 1.2mm 0 1mm; }
+  q { quotes: "\201C" "\201D"; font-style: italic; }
+  .bottom { display: grid; grid-template-columns: 1fr 1fr; column-gap: 7mm; border-top: 2px solid var(--rule-strong); padding-top: 3mm; margin-top: 1mm; }
+  ul.jobs { list-style: none; margin: 0; padding: 0; }
+  ul.jobs li { padding-left: 5.5mm; position: relative; margin-bottom: 1.3mm; }
+  ul.jobs li::before { content: ""; position: absolute; left: 0; top: 1mm; width: 3mm; height: 3mm; border: 1.2px solid var(--ink); border-radius: .6mm; }
+  .unsure p { margin-bottom: 1.5mm; }
+  .how { font-size: 8pt; color: var(--ink-2); margin-top: 2mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================== PAGE 1 ============================== -->
+<section class="sheet">
+  <div class="mast"><span><b>Ridgeline Schools Weather Network</b> &nbsp;·&nbsp; data check</span><span>1 March – 11 April 2025 &nbsp;·&nbsp; 8 stations</span></div>
+  <h1>Two answers for Monday</h1>
+  <p class="dek">Nobody had checked these six weeks yet. Most of it is good. One station needs a visit; a few others need small fixes that can be done from a desk.</p>
+
+  <div class="q">
+    <div class="num">1</div>
+    <div>
+      <p class="ask">Where should the technician go next week?</p>
+      <h2>Foothills Community Garden (S04)</h2>
+      <p class="lead">Since the fence and the post holding the thermometer's shield were repainted on 15&nbsp;March, S04 has read <b>too warm whenever the sun is out</b>: a degree or two at first, more than 4&nbsp;°C on sunny days by April. Nights are still fine. The numbers look believable, so nobody would spot it, and they can't be repaired afterwards: every sunny day until it is fixed is lost.</p>
+
+      <div class="figure">
+        <p class="figcap"><b>S04's daily high, compared with what its neighbours' highs say it should be</b> (°C, allowing for each station's height)</p>
+        <svg viewBox="0 0 640 132" role="img" aria-label="S04 daily high temperature compared with its neighbours, 1 March to 11 April 2025">
+<line x1="34" x2="630" y1="110.0" y2="110.0" stroke="#e4e6ea" stroke-width="1"/>
+<text x="28" y="113.5" text-anchor="end" class="tick">-2°</text>
+<line x1="34" x2="630" y1="88.7" y2="88.7" stroke="#b9bec7" stroke-width="1"/>
+<text x="28" y="92.2" text-anchor="end" class="tick">0</text>
+<line x1="34" x2="630" y1="67.3" y2="67.3" stroke="#e4e6ea" stroke-width="1"/>
+<text x="28" y="70.8" text-anchor="end" class="tick">+2°</text>
+<line x1="34" x2="630" y1="46.0" y2="46.0" stroke="#e4e6ea" stroke-width="1"/>
+<text x="28" y="49.5" text-anchor="end" class="tick">+4°</text>
+<line x1="34" x2="630" y1="24.7" y2="24.7" stroke="#e4e6ea" stroke-width="1"/>
+<text x="28" y="28.2" text-anchor="end" class="tick">+6°</text>
+<path d="M36.6,88.7 V77.6 Q36.6,75.6 38.6,75.6 H43.6 Q45.6,75.6 45.6,77.6 V88.7 Z" fill="#c9cdd4"><title>Sat 01 Mar: +1.2 °C</title></path>
+<path d="M50.8,88.7 V88.8 Q50.8,89.2 51.2,89.2 H59.4 Q59.8,89.2 59.8,88.8 V88.7 Z" fill="#c9cdd4"><title>Sun 02 Mar: -0.1 °C</title></path>
+<path d="M65.0,88.7 V80.6 Q65.0,78.6 67.0,78.6 H72.0 Q74.0,78.6 74.0,80.6 V88.7 Z" fill="#c9cdd4"><title>Mon 03 Mar: +0.9 °C</title></path>
+<path d="M79.2,88.7 V66.6 Q79.2,64.6 81.2,64.6 H86.2 Q88.2,64.6 88.2,66.6 V88.7 Z" fill="#c9cdd4"><title>Tue 04 Mar: +2.3 °C</title></path>
+<path d="M93.4,88.7 V83.1 Q93.4,81.1 95.4,81.1 H100.4 Q102.4,81.1 102.4,83.1 V88.7 Z" fill="#c9cdd4"><title>Wed 05 Mar: +0.7 °C</title></path>
+<path d="M107.5,88.7 V95.0 Q107.5,97.0 109.5,97.0 H114.5 Q116.5,97.0 116.5,95.0 V88.7 Z" fill="#c9cdd4"><title>Thu 06 Mar: -0.8 °C</title></path>
+<path d="M121.7,88.7 V92.9 Q121.7,94.9 123.7,94.9 H128.7 Q130.7,94.9 130.7,92.9 V88.7 Z" fill="#c9cdd4"><title>Fri 07 Mar: -0.6 °C</title></path>
+<path d="M135.9,88.7 V93.5 Q135.9,95.5 137.9,95.5 H142.9 Q144.9,95.5 144.9,93.5 V88.7 Z" fill="#c9cdd4"><title>Sat 08 Mar: -0.6 °C</title></path>
+<path d="M150.1,88.7 V78.4 Q150.1,76.4 152.1,76.4 H157.1 Q159.1,76.4 159.1,78.4 V88.7 Z" fill="#c9cdd4"><title>Sun 09 Mar: +1.1 °C</title></path>
+<path d="M164.3,88.7 V77.8 Q164.3,75.8 166.3,75.8 H171.3 Q173.3,75.8 173.3,77.8 V88.7 Z" fill="#c9cdd4"><title>Mon 10 Mar: +1.2 °C</title></path>
+<path d="M178.5,88.7 V82.6 Q178.5,80.6 180.5,80.6 H185.5 Q187.5,80.6 187.5,82.6 V88.7 Z" fill="#c9cdd4"><title>Tue 11 Mar: +0.8 °C</title></path>
+<path d="M192.7,88.7 V84.2 Q192.7,82.2 194.7,82.2 H199.7 Q201.7,82.2 201.7,84.2 V88.7 Z" fill="#c9cdd4"><title>Wed 12 Mar: +0.6 °C</title></path>
+<path d="M206.9,88.7 V80.9 Q206.9,78.9 208.9,78.9 H213.9 Q215.9,78.9 215.9,80.9 V88.7 Z" fill="#c9cdd4"><title>Thu 13 Mar: +0.9 °C</title></path>
+<path d="M221.1,88.7 V72.3 Q221.1,70.3 223.1,70.3 H228.1 Q230.1,70.3 230.1,72.3 V88.7 Z" fill="#c9cdd4"><title>Fri 14 Mar: +1.7 °C</title></path>
+<path d="M235.3,88.7 V79.9 Q235.3,77.9 237.3,77.9 H242.3 Q244.3,77.9 244.3,79.9 V88.7 Z" fill="#e4692a"><title>Sat 15 Mar: +1.0 °C</title></path>
+<path d="M249.5,88.7 V65.6 Q249.5,63.6 251.5,63.6 H256.5 Q258.5,63.6 258.5,65.6 V88.7 Z" fill="#e4692a"><title>Sun 16 Mar: +2.3 °C</title></path>
+<path d="M263.6,88.7 V75.4 Q263.6,73.4 265.6,73.4 H270.6 Q272.6,73.4 272.6,75.4 V88.7 Z" fill="#e4692a"><title>Mon 17 Mar: +1.4 °C</title></path>
+<path d="M277.8,88.7 V75.6 Q277.8,73.6 279.8,73.6 H284.8 Q286.8,73.6 286.8,75.6 V88.7 Z" fill="#e4692a"><title>Tue 18 Mar: +1.4 °C</title></path>
+<path d="M292.0,88.7 V79.8 Q292.0,77.8 294.0,77.8 H299.0 Q301.0,77.8 301.0,79.8 V88.7 Z" fill="#e4692a"><title>Wed 19 Mar: +1.0 °C</title></path>
+<path d="M306.2,88.7 V73.4 Q306.2,71.4 308.2,71.4 H313.2 Q315.2,71.4 315.2,73.4 V88.7 Z" fill="#e4692a"><title>Thu 20 Mar: +1.6 °C</title></path>
+<path d="M320.4,88.7 V52.7 Q320.4,50.7 322.4,50.7 H327.4 Q329.4,50.7 329.4,52.7 V88.7 Z" fill="#e4692a"><title>Fri 21 Mar: +3.6 °C</title></path>
+<path d="M334.6,88.7 V66.7 Q334.6,64.7 336.6,64.7 H341.6 Q343.6,64.7 343.6,66.7 V88.7 Z" fill="#e4692a"><title>Sat 22 Mar: +2.2 °C</title></path>
+<path d="M348.8,88.7 V66.0 Q348.8,64.0 350.8,64.0 H355.8 Q357.8,64.0 357.8,66.0 V88.7 Z" fill="#e4692a"><title>Sun 23 Mar: +2.3 °C</title></path>
+<path d="M363.0,88.7 V75.1 Q363.0,73.1 365.0,73.1 H370.0 Q372.0,73.1 372.0,75.1 V88.7 Z" fill="#e4692a"><title>Mon 24 Mar: +1.5 °C</title></path>
+<path d="M377.2,88.7 V65.0 Q377.2,63.0 379.2,63.0 H384.2 Q386.2,63.0 386.2,65.0 V88.7 Z" fill="#e4692a"><title>Tue 25 Mar: +2.4 °C</title></path>
+<path d="M391.4,88.7 V65.9 Q391.4,63.9 393.4,63.9 H398.4 Q400.4,63.9 400.4,65.9 V88.7 Z" fill="#e4692a"><title>Wed 26 Mar: +2.3 °C</title></path>
+<path d="M405.5,88.7 V77.2 Q405.5,75.2 407.5,75.2 H412.5 Q414.5,75.2 414.5,77.2 V88.7 Z" fill="#e4692a"><title>Thu 27 Mar: +1.3 °C</title></path>
+<path d="M419.7,88.7 V62.8 Q419.7,60.8 421.7,60.8 H426.7 Q428.7,60.8 428.7,62.8 V88.7 Z" fill="#e4692a"><title>Fri 28 Mar: +2.6 °C</title></path>
+<path d="M433.9,88.7 V67.6 Q433.9,65.6 435.9,65.6 H440.9 Q442.9,65.6 442.9,67.6 V88.7 Z" fill="#e4692a"><title>Sat 29 Mar: +2.2 °C</title></path>
+<path d="M448.1,88.7 V67.6 Q448.1,65.6 450.1,65.6 H455.1 Q457.1,65.6 457.1,67.6 V88.7 Z" fill="#e4692a"><title>Sun 30 Mar: +2.2 °C</title></path>
+<path d="M462.3,88.7 V66.0 Q462.3,64.0 464.3,64.0 H469.3 Q471.3,64.0 471.3,66.0 V88.7 Z" fill="#e4692a"><title>Mon 31 Mar: +2.3 °C</title></path>
+<path d="M476.5,88.7 V60.3 Q476.5,58.3 478.5,58.3 H483.5 Q485.5,58.3 485.5,60.3 V88.7 Z" fill="#e4692a"><title>Tue 01 Apr: +2.8 °C</title></path>
+<path d="M490.7,88.7 V73.9 Q490.7,71.9 492.7,71.9 H497.7 Q499.7,71.9 499.7,73.9 V88.7 Z" fill="#e4692a"><title>Wed 02 Apr: +1.6 °C</title></path>
+<path d="M504.9,88.7 V78.4 Q504.9,76.4 506.9,76.4 H511.9 Q513.9,76.4 513.9,78.4 V88.7 Z" fill="#e4692a"><title>Thu 03 Apr: +1.1 °C</title></path>
+<path d="M519.1,88.7 V63.5 Q519.1,61.5 521.1,61.5 H526.1 Q528.1,61.5 528.1,63.5 V88.7 Z" fill="#e4692a"><title>Fri 04 Apr: +2.5 °C</title></path>
+<path d="M533.3,88.7 V69.8 Q533.3,67.8 535.3,67.8 H540.3 Q542.3,67.8 542.3,69.8 V88.7 Z" fill="#e4692a"><title>Sat 05 Apr: +2.0 °C</title></path>
+<path d="M547.5,88.7 V65.3 Q547.5,63.3 549.5,63.3 H554.5 Q556.5,63.3 556.5,65.3 V88.7 Z" fill="#e4692a"><title>Sun 06 Apr: +2.4 °C</title></path>
+<path d="M561.6,88.7 V54.7 Q561.6,52.7 563.6,52.7 H568.6 Q570.6,52.7 570.6,54.7 V88.7 Z" fill="#e4692a"><title>Mon 07 Apr: +3.4 °C</title></path>
+<path d="M575.8,88.7 V56.8 Q575.8,54.8 577.8,54.8 H582.8 Q584.8,54.8 584.8,56.8 V88.7 Z" fill="#e4692a"><title>Tue 08 Apr: +3.2 °C</title></path>
+<path d="M590.0,88.7 V42.5 Q590.0,40.5 592.0,40.5 H597.0 Q599.0,40.5 599.0,42.5 V88.7 Z" fill="#e4692a"><title>Wed 09 Apr: +4.5 °C</title></path>
+<path d="M604.2,88.7 V36.2 Q604.2,34.2 606.2,34.2 H611.2 Q613.2,34.2 613.2,36.2 V88.7 Z" fill="#e4692a"><title>Thu 10 Apr: +5.1 °C</title></path>
+<path d="M618.4,88.7 V28.3 Q618.4,26.3 620.4,26.3 H625.4 Q627.4,26.3 627.4,28.3 V88.7 Z" fill="#e4692a"><title>Fri 11 Apr: +5.8 °C</title></path>
+<text x="41.1" y="126" text-anchor="middle" class="tick">1 Mar</text>
+<text x="140.4" y="126" text-anchor="middle" class="tick">8 Mar</text>
+<text x="239.8" y="126" text-anchor="middle" class="tick">15 Mar</text>
+<text x="339.1" y="126" text-anchor="middle" class="tick">22 Mar</text>
+<text x="438.4" y="126" text-anchor="middle" class="tick">29 Mar</text>
+<text x="537.8" y="126" text-anchor="middle" class="tick">5 Apr</text>
+<line x1="232.7" x2="232.7" y1="10" y2="88.7" stroke="#626a7a" stroke-width="1"/>
+<text x="237.7" y="19" class="note">15 Mar: fence and shield post repainted</text>
+<text x="573.2" y="25.0" text-anchor="middle" class="note strong">last week: +3.8 °C</text>
+</svg>
+      </div>
+
+      <div class="two">
+        <div>
+          <p class="label">The hour at S04</p>
+          <ol class="steps">
+            <li><b>Look before touching anything.</b> Photograph the white shield (the stack of plates around the thermometer) from all sides. Is there paint on the shield itself or in its gaps? How close is the new white fence, and on which side?</li>
+            <li><b>If it's sunny,</b> hold a reference thermometer in the shade beside the shield for 10–15 minutes and note both readings: that shows on the spot how far off it is.</li>
+            <li><b>Fix what you find:</b> clean or swap the shield, or move it away from the fence. Note what changed, and when.</li>
+            <li><b>Last five minutes:</b> check the rain funnel is clear (leaves and a nest blocked it until 2&nbsp;April). A leaf guard would stop it happening again.</li>
+          </ol>
+        </div>
+        <div class="aside">
+          <p class="label">Why not Valley Library (S03)?</p>
+          <p>Its thermometer is failing too, but <i>loudly</i>: it writes impossible values like 85&nbsp;°C, or freezes on one number for days. Those are easy to catch and remove, so they can't sneak into the summary. S03 has lost 8&nbsp;% of its temperatures; S04 more than half, and worse each week.</p>
+          <p>S03 is next. It looks like a loose plug on the thermometer cable, which a volunteer could reseat.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="num">2</div>
+    <div>
+      <p class="ask">Which data is good enough for the spring summary?</p>
+      <h2>Nearly all of it</h2>
+      <p>Of 48 station-and-measurement records, 42 can be used as they are and 2 after a correction we have already worked out. Only 4 need dates left out, and only S04's temperature costs much.</p>
+      <div class="gridwrap">
+      <table class="grid">
+        <colgroup><col style="width:40mm"><col style="width:22mm"><col style="width:19mm"><col style="width:27mm"><col style="width:26mm"><col style="width:23mm"><col></colgroup>
+        <thead><tr><th>Station</th><th>Temperature</th><th>Humidity</th><th>Pressure</th><th>Wind</th><th>Rain</th><th>Sunshine</th></tr></thead>
+        <tbody>
+          <tr><td class="st"><b>S01</b> <span>Saddle Ridge Hut</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S02</b> <span>North Mesa School</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m fix"><i>◐</i><small>−6.7 from 21 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S03</b> <span>Valley Library</span></td>
+            <td><span class="m out"><i>✕</i><small>18–21 Mar*</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S04</b> <span>Foothills Garden</span></td>
+            <td><span class="m out"><i>✕</i><small>from 15 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m out"><i>✕</i><small>23 Mar–2 Apr</small></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S05</b> <span>Eastside Rec Centre</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m out"><i>✕</i><small>7–11 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S06</b> <span>South Hills Fire Station</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S07</b> <span>Riverbend Farm</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m fix"><i>◐</i><small>×3.6 from 26 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S08</b> <span>Plains Grange Hall</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="gridnote">* and four single impossible readings. S06's times and S08's repeated day are already put right. S08 has no readings for 16–17 March: skip those two days' totals.</p>
+      <div class="key"><span class="m ok"><i>✓</i> use as it is</span><span class="m fix"><i>◐</i> use with the correction shown</span><span class="m out"><i>✕</i> leave out the dates shown</span></div>
+    </div>
+  </div>
+
+  <div class="foot"><span>All times and dates are local (Mountain time).</span><span>Details overleaf · every flagged problem is listed in flags.csv</span></div>
+</section>
+
+<!-- ============================== PAGE 2 ============================== -->
+<section class="sheet">
+  <div class="mast"><span><b>Station by station</b> &nbsp;·&nbsp; what happened, in the volunteers' own words where we have them</span><span>page 2 of 2</span></div>
+  <div style="height:4mm"></div>
+
+  <div class="cols">
+    <div class="stn">
+      <div class="hd"><span class="id">S01</span> Saddle Ridge Hut <span class="tag">odd but fine</span></div>
+      <p>Always the coldest and windiest, with the lowest pressure: at 2,913&nbsp;m that's expected. In mid-March and early April it ran a further 3–4&nbsp;°C colder than its height explains. It was snowing up there and hardly anywhere else (11&nbsp;mm in one week against 2&nbsp;mm at the others), and the volunteer was <q>snowed in</q> on 31&nbsp;March. The change came on gradually, like weather, not suddenly like a fault. We have kept it.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S02</span> North Mesa School <span class="tag">corrected</span></div>
+      <p>On 21&nbsp;March the pressure reading <q>looked a bit off</q> to the science teacher, and the board was swapped for the spare, uncalibrated. The surprise: <b>the original board was right.</b> S02 sits 100&nbsp;m above Valley Library, which should make its pressure about 10 lower, and before the swap it was exactly that. The spare reads 6.7 too high, so we subtract 6.7. (Pressure up here is about 835; the 1013 on TV weather is adjusted to sea level, which is probably why it looked wrong.)</p>
+      <div class="figure">
+        <p class="figcap"><b>Pressure at S02 minus Valley Library (S03)</b>, hectopascals</p>
+        <svg viewBox="0 0 300 150" role="img" aria-label="Pressure at S02 minus S03, March to April 2025">
+<line x1="30" x2="292" y1="109.7" y2="109.7" stroke="#e4e6ea" stroke-width="1"/>
+<text x="25" y="113.2" text-anchor="end" class="tick">-12</text>
+<line x1="30" x2="292" y1="77.1" y2="77.1" stroke="#e4e6ea" stroke-width="1"/>
+<text x="25" y="80.6" text-anchor="end" class="tick">-8</text>
+<line x1="30" x2="292" y1="44.6" y2="44.6" stroke="#e4e6ea" stroke-width="1"/>
+<text x="25" y="48.1" text-anchor="end" class="tick">-4</text>
+<line x1="30" x2="292" y1="12.0" y2="12.0" stroke="#e4e6ea" stroke-width="1"/>
+<text x="25" y="15.5" text-anchor="end" class="tick">0</text>
+<line x1="30" x2="292" y1="95.4" y2="95.4" stroke="#1c2333" stroke-width="1.2"/>
+<text x="292" y="107.4" text-anchor="end" class="note">where the height difference</text>
+<text x="292" y="117.4" text-anchor="end" class="note">says it should be (-10.2)</text>
+<polyline points="30.0,93.8 30.8,107.5 31.6,96.9 32.3,93.4 33.1,95.9 33.9,92.1 34.7,88.5 35.5,88.8 36.3,95.0 37.0,93.9 37.8,106.1 38.6,99.0 39.4,88.5 40.2,89.5 40.9,87.5 41.7,87.5 42.5,88.9 43.3,97.9 44.1,96.2 44.9,86.5 45.6,90.0 46.4,85.4 47.2,87.5 48.0,88.2 48.8,91.5 49.6,90.9 50.3,99.3 51.1,99.4 51.9,98.3 52.7,94.7 53.5,91.9 54.2,90.3 55.0,90.4 55.8,93.3 56.6,96.1 57.4,102.8 58.2,101.6 58.9,98.0 59.7,94.4 60.5,91.1 61.3,95.3 62.1,97.3 62.8,89.3 63.6,91.5 64.4,90.9 65.2,90.7 66.0,91.3 66.8,87.3 67.5,92.8 68.3,95.4 69.1,98.6 69.9,100.2 70.7,98.6 71.5,95.1 72.2,93.2 73.0,92.5 73.8,96.9 74.6,106.1 75.4,111.6 76.1,117.0 76.9,124.0 77.7,106.8 78.5,104.8 79.3,103.2 80.1,107.0 80.8,115.1 81.6,103.2 82.4,100.0 83.2,103.8 84.0,103.2 84.7,108.4 85.5,85.8 86.3,93.2 87.1,81.7 87.9,82.2 88.7,96.2 89.4,95.2 90.2,86.1 91.0,85.3 91.8,85.0 92.6,99.4 93.3,97.4 94.1,80.3 94.9,84.8 95.7,96.6 96.5,86.7 97.3,86.2 98.0,87.9 98.8,97.6 99.6,84.5 100.4,85.8 101.2,87.9 102.0,87.1 102.7,87.2 103.5,88.8 104.3,89.4 105.1,94.9 105.9,82.3 106.6,82.2 107.4,83.8 108.2,85.7 109.0,86.0 109.8,90.0 110.6,90.1 111.3,97.0 112.1,97.8 112.9,93.4 113.7,85.3 114.5,87.1 115.2,87.5 116.0,90.3 116.8,84.7 117.6,93.2 118.4,98.0 119.2,96.2 119.9,97.6 120.7,95.2 121.5,93.9 122.3,91.0 123.1,92.4 123.9,94.7 124.6,85.8 125.4,89.6 126.2,94.9 127.0,94.5 127.8,92.4 128.5,94.1 129.3,94.9 130.1,97.0 130.9,102.4 131.7,92.2 132.5,78.5 133.2,84.2 134.0,85.9 134.8,83.6 135.6,85.1 136.4,88.9 137.1,98.4 137.9,93.0 138.7,94.5 139.5,84.8 140.3,85.7 141.1,86.6 141.8,90.0 142.6,94.8 143.4,94.4 144.2,96.7 145.0,96.2 145.7,95.9 146.5,94.2 147.3,92.2 148.1,89.4 148.9,95.8 149.7,97.4 150.4,92.5 151.2,98.1 152.0,98.4 152.8,93.8 153.6,86.1 154.4,91.8 155.1,94.9 155.9,98.4 156.7,97.5 157.5,95.8 158.3,90.1 159.0,81.4 159.8,37.1 160.6,36.1 161.4,40.4 162.2,43.5 163.0,42.6 163.7,49.2 164.5,43.1 165.3,34.7 166.1,37.2 166.9,36.1 167.6,36.0 168.4,36.2 169.2,39.4 170.0,46.3 170.8,48.7 171.6,42.3 172.3,37.2 173.1,34.9 173.9,39.9 174.7,45.3 175.5,42.5 176.3,36.1 177.0,40.9 177.8,43.1 178.6,34.4 179.4,30.8 180.2,39.1 180.9,43.4 181.7,30.3 182.5,28.2 183.3,31.3 184.1,35.4 184.9,36.6 185.6,37.6 186.4,38.2 187.2,47.4 188.0,48.4 188.8,50.3 189.5,42.9 190.3,36.5 191.1,34.5 191.9,33.7 192.7,38.5 193.5,45.7 194.2,47.8 195.0,41.8 195.8,33.8 196.6,30.0 197.4,32.8 198.1,33.4 198.9,38.0 199.7,31.2 200.5,27.1 201.3,29.0 202.1,31.7 202.8,30.8 203.6,33.9 204.4,34.0 205.2,37.6 206.0,41.4 206.8,38.6 207.5,39.8 208.3,39.8 209.1,38.4 209.9,37.1 210.7,39.6 211.4,42.3 212.2,42.1 213.0,44.3 213.8,42.0 214.6,43.2 215.4,41.3 216.1,37.1 216.9,38.1 217.7,39.8 218.5,43.1 219.3,47.5 220.0,56.9 220.8,47.3 221.6,40.6 222.4,37.3 223.2,37.6 224.0,39.7 224.7,47.2 225.5,45.5 226.3,49.1 227.1,48.1 227.9,37.1 228.7,34.9 229.4,36.9 230.2,41.9 231.0,43.6 231.8,41.6 232.6,38.6 233.3,38.6 234.1,38.1 234.9,37.2 235.7,37.4 236.5,40.7 237.3,46.3 238.0,53.4 238.8,42.6 239.6,47.5 240.4,41.5 241.2,40.9 241.9,39.4 242.7,40.8 243.5,43.8 244.3,43.2 245.1,38.2 245.9,44.8 246.6,41.5 247.4,40.5 248.2,39.9 249.0,42.0 249.8,43.3 250.5,43.4 251.3,44.4 252.1,44.3 252.9,42.6 253.7,40.9 254.5,39.6 255.2,42.7 256.0,51.2 256.8,54.1 257.6,65.1 258.4,58.2 259.2,40.7 259.9,37.7 260.7,37.1 261.5,38.8 262.3,40.8 263.1,41.6 263.8,46.8 264.6,45.5 265.4,34.9 266.2,35.0 267.0,33.8 267.8,42.3 268.5,40.2 269.3,37.7 270.1,39.8 270.9,35.5 271.7,28.7 272.4,29.6 273.2,28.4 274.0,30.5 274.8,47.6 275.6,48.9 276.4,42.1 277.1,39.4 277.9,31.8 278.7,31.2 279.5,32.5 280.3,34.5 281.1,44.9 281.8,53.6 282.6,41.6 283.4,43.9 284.2,38.2 285.0,35.8 285.7,34.9 286.5,40.5 287.3,50.5 288.1,49.3 288.9,48.8 289.7,39.8 290.4,29.9 291.2,31.4 292.0,31.1" fill="none" stroke="#2468c9" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="159.7" x2="159.7" y1="12" y2="126" stroke="#626a7a" stroke-width="1"/>
+<text x="155.7" y="28.3" text-anchor="end" class="note">board swapped</text>
+<text x="155.7" y="38.3" text-anchor="end" class="note">21 Mar, 11:20</text>
+<text x="30.0" y="142" text-anchor="middle" class="tick">1 Mar</text>
+<text x="117.6" y="142" text-anchor="middle" class="tick">15 Mar</text>
+<text x="224.0" y="142" text-anchor="middle" class="tick">1 Apr</text>
+</svg>
+      </div>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S03</span> Valley Library <span class="tag">partly left out</span></div>
+      <p>The thermometer drops out now and then: four readings of 85&nbsp;°C or −40&nbsp;°C, and 3½ days (18–21&nbsp;March) stuck on exactly 6.5&nbsp;°C. Humidity carried on normally throughout, so it is the thermometer or its plug, not the logger. Still happening as late as 8&nbsp;April.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S04</span> Foothills Community Garden <span class="tag">visit</span></div>
+      <p>The warm-in-sunshine problem is on page 1. The rain gauge stopped tipping after 23&nbsp;March, so it caught nothing in the big storm of 29–30&nbsp;March. When it was cleaned on 2&nbsp;April at about 10:10, 33&nbsp;mm poured through in half an hour. That is almost exactly the 31&nbsp;mm the neighbours caught meanwhile: the storm's rain, arriving late. Since the cleaning it has matched its neighbours.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S05</span> Eastside Rec Centre <span class="tag">partly left out</span></div>
+      <p>The kids asked <q>why the humidity says 100 all week when it's sunny</q>, and they were right to: from 7 to 11&nbsp;March it read 100–105&nbsp;% while the other stations averaged under 60&nbsp;%. A wet sensor; it dried out by itself and has been normal since. Separately, the install sheet puts the station 20&nbsp;km south of where its own GPS says it is.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S06</span> South Hills Fire Station <span class="tag">corrected</span></div>
+      <p>After the battery swap on 24&nbsp;March the clock <q>showed the right time</q>, and it did: local time. The network keeps its records in UTC, six hours ahead, so everything since was stamped six hours early. Both the GPS and the timing of the midday sun agree on exactly 6&nbsp;hours. We have shifted the times back.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S07</span> Riverbend Farm <span class="tag">corrected</span></div>
+      <p>The replacement anemometer fitted on 26&nbsp;March (<q>different brand, plugs into the same port</q>) reports metres per second, but the logger records it as km/h, so wind has read about a quarter of the truth since. Multiplying by 3.6 puts it back in line with the neighbours.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S08</span> Plains Grange Hall <span class="tag">gap</span></div>
+      <p>Nothing arrived from 08:00 on 16&nbsp;March to 19:30 on 17&nbsp;March, while the data plan was empty. And the website really did show <q>the same day twice</q>: 5&nbsp;April was sent twice, identically. We keep one copy.</p>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div>
+      <h3>Small jobs, no technician needed</h3>
+      <ul class="jobs">
+        <li><b>S06:</b> ask the volunteer to set the logger clock to UTC (not local time). Until then we can keep shifting the times.</li>
+        <li><b>S07:</b> change the logger's wind setting for the new anemometer, or keep our ×3.6.</li>
+        <li><b>S02:</b> calibrate the spare board, or put the original back, when the kit is available. Our correction holds meanwhile.</li>
+        <li><b>S05:</b> correct the install sheet: latitude 39.754, not 39.57.</li>
+        <li><b>S08:</b> automatic top-up for the data plan. Ask whether the logger keeps its own copy: the missing 36 hours may still be on it.</li>
+      </ul>
+      <p class="how">How this was checked: a program compared each station with its own GPS clock, the position of the sun and the other seven stations, looked for impossible values, stuck sensors and sudden jumps, and matched what it found against the volunteers' notes.</p>
+    </div>
+    <div class="unsure">
+      <h3>What I'm less sure of</h3>
+      <p><b>When S04 started going wrong.</b> It shows clearly from 20&nbsp;March and faintly from the repaint on the 15th, so I've left out everything from the 15th to be safe. Oddly, it doesn't ease on windy days, as a shield problem usually does: one more reason for someone to look.</p>
+      <p><b>S01's cold spells.</b> I'm treating them as real snow weather. A nearby official mountain station would confirm it.</p>
+      <p><b>The two corrections</b> assume the S02 board and S07 anemometer keep behaving the same. They have for three weeks; one check against a calibrated instrument would settle it.</p>
+    </div>
+  </div>
+
+  <div class="foot"><span>Ridgeline Schools Weather Network · data check, 1 March – 11 April 2025</span><span>All times local (Mountain time)</span></div>
+</section>
+
+</body>
+</html>

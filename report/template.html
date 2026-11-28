@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridgeline network health</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #ffffff;
+    --desk: #e9e7e2;
+    --ink: #1c2333;
+    --ink-2: #4a5263;
+    --ink-3: #7a8191;
+    --rule: #d9dce1;
+    --rule-strong: #1c2333;
+    --tint: #f5f3ee;
+    --warm: #e4692a;
+    --ok: #0a8f1f;
+    --fix: #f2a600;
+    --out: #d23a3b;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: "IBM Plex Sans", system-ui, "Segoe UI", Arial, sans-serif;
+  }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { background: var(--desk); }
+  body { margin: 0; color: var(--ink); background: var(--desk); font-family: var(--serif);
+         font-size: 9.3pt; line-height: 1.36; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sheet { width: 210mm; height: 297mm; margin: 10mm auto; background: var(--paper); padding: 11mm 13mm 9mm;
+           position: relative; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  @media print { html, body { background: var(--paper); } .sheet { margin: 0; box-shadow: none; page-break-after: always; } }
+  @media screen and (max-width: 820px) {
+    .sheet { width: auto; height: auto; margin: 0; padding: 16px; overflow: visible; }
+    .cols, .two, .bottom { display: block !important; }
+    .gridwrap { overflow-x: auto; }
+  }
+
+  /* masthead */
+  .mast { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--sans);
+          font-size: 7.6pt; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2);
+          border-bottom: 2px solid var(--rule-strong); padding-bottom: 2.2mm; }
+  .mast b { color: var(--ink); font-weight: 600; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: 20pt; line-height: 1.1; margin: 3.4mm 0 1mm; letter-spacing: -.01em; }
+  .dek { font-size: 10.2pt; color: var(--ink-2); margin: 0 0 2.5mm; max-width: 150mm; }
+
+  /* numbered decisions */
+  .q { display: grid; grid-template-columns: 11mm 1fr; column-gap: 2mm; border-top: 1px solid var(--rule); padding-top: 2.6mm; margin-top: 1.6mm; }
+  .num { font-family: var(--sans); font-weight: 600; font-size: 19pt; line-height: 1; color: var(--ink); }
+  .ask { font-family: var(--sans); font-size: 7.6pt; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .6mm; }
+  h2 { font-size: 14pt; line-height: 1.15; margin: 0 0 1.6mm; font-weight: 600; }
+  p { margin: 0 0 1.8mm; }
+  .lead { font-size: 9.9pt; }
+
+  .figure { margin: 1mm 0 2.2mm; }
+  .figure svg { width: 100%; height: auto; display: block; font-family: var(--sans); }
+  .figcap { font-family: var(--sans); font-size: 7.8pt; color: var(--ink-2); margin: 0 0 .8mm; }
+  .figcap b { color: var(--ink); font-weight: 600; }
+  svg .tick { font-size: 9px; fill: var(--ink-3); }
+  svg .note { font-size: 9.5px; fill: var(--ink-2); }
+  svg .note.strong { fill: var(--ink); font-weight: 600; }
+
+  .two { display: grid; grid-template-columns: 1.35fr 1fr; column-gap: 6mm; }
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 6.5mm; margin-bottom: 1.2mm; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: .1mm; width: 4.4mm; height: 4.4mm; border-radius: 50%;
+                        background: var(--ink); color: #fff; font: 600 7pt/4.4mm var(--sans); text-align: center; }
+  .label { font-family: var(--sans); font-size: 7.6pt; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); margin: 0 0 1.2mm; }
+  .aside { background: var(--tint); padding: 3mm 3.4mm; border-radius: 1.5mm; }
+  .aside p:last-child { margin-bottom: 0; }
+
+  /* the grid */
+  .gridwrap { margin-top: 1.5mm; }
+  table.grid { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 7.9pt; table-layout: fixed; }
+  
+  .grid th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 7.3pt; letter-spacing: .03em;
+             padding: 0 1.4mm 1.2mm; border-bottom: 1px solid var(--rule-strong); vertical-align: bottom; }
+  .grid td { padding: 1.05mm 1.4mm; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  .grid td.st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid td.st b { font-weight: 600; }
+  .grid td.st span { color: var(--ink-3); }
+  .grid td.nt { color: var(--ink-2); font-family: var(--serif); font-size: 8.4pt; line-height: 1.25; }
+  .m { display: inline-flex; align-items: center; gap: 1.2mm; }
+  .m small { line-height: 1.15; white-space: nowrap; }
+  .m i { font-style: normal; width: 3.7mm; height: 3.7mm; border-radius: 50%; display: inline-block; text-align: center;
+         font: 700 6.4pt/3.7mm var(--sans); color: #fff; flex: none; }
+  .ok i { background: var(--ok); }
+  .fix i { background: var(--fix); color: #111; }
+  .out i { background: var(--out); }
+  .m small { font-size: 7.3pt; color: var(--ink); }
+  .gridnote { font-size: 8.4pt; color: var(--ink-2); margin: 1.2mm 0 0; }
+  .key { display: flex; gap: 5mm; font-family: var(--sans); font-size: 7.6pt; color: var(--ink-2); margin: 1.2mm 0 0; }
+
+  .foot { position: absolute; left: 13mm; right: 13mm; bottom: 7mm; font-family: var(--sans); font-size: 7pt; color: var(--ink-3);
+          display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 1.4mm; }
+
+  /* page 2 */
+  h3 { font-family: var(--sans); font-size: 7.8pt; letter-spacing: .07em; text-transform: uppercase; margin: 0 0 2mm; color: var(--ink-2); font-weight: 600; }
+  .cols { column-count: 2; column-gap: 7mm; }
+  .stn { break-inside: avoid; margin: 0 0 2.6mm; }
+  .stn .hd { font-family: var(--sans); font-size: 8.6pt; font-weight: 600; margin-bottom: .5mm; display: flex; gap: 2mm; align-items: baseline; }
+  .stn .hd .id { display: inline-block; min-width: 7.5mm; }
+  .stn .hd .tag { font-weight: 500; font-size: 7pt; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); margin-left: auto; }
+  .stn p { margin: 0 0 1mm; }
+  .stn .figure { margin: 1.2mm 0 1mm; }
+  q { quotes: "\201C" "\201D"; font-style: italic; }
+  .bottom { display: grid; grid-template-columns: 1fr 1fr; column-gap: 7mm; border-top: 2px solid var(--rule-strong); padding-top: 3mm; margin-top: 1mm; }
+  ul.jobs { list-style: none; margin: 0; padding: 0; }
+  ul.jobs li { padding-left: 5.5mm; position: relative; margin-bottom: 1.3mm; }
+  ul.jobs li::before { content: ""; position: absolute; left: 0; top: 1mm; width: 3mm; height: 3mm; border: 1.2px solid var(--ink); border-radius: .6mm; }
+  .unsure p { margin-bottom: 1.5mm; }
+  .how { font-size: 8pt; color: var(--ink-2); margin-top: 2mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================== PAGE 1 ============================== -->
+<section class="sheet">
+  <div class="mast"><span><b>Ridgeline Schools Weather Network</b> &nbsp;·&nbsp; data check</span><span>1 March – 11 April 2025 &nbsp;·&nbsp; 8 stations</span></div>
+  <h1>Two answers for Monday</h1>
+  <p class="dek">Nobody had checked these six weeks yet. Most of it is good. One station needs a visit; a few others need small fixes that can be done from a desk.</p>
+
+  <div class="q">
+    <div class="num">1</div>
+    <div>
+      <p class="ask">Where should the technician go next week?</p>
+      <h2>Foothills Community Garden (S04)</h2>
+      <p class="lead">Since the fence and the post holding the thermometer's shield were repainted on 15&nbsp;March, S04 has read <b>too warm whenever the sun is out</b>: a degree or two at first, more than 4&nbsp;°C on sunny days by April. Nights are still fine. The numbers look believable, so nobody would spot it, and they can't be repaired afterwards: every sunny day until it is fixed is lost.</p>
+
+      <div class="figure">
+        <p class="figcap"><b>S04's daily high, compared with what its neighbours' highs say it should be</b> (°C, allowing for each station's height)</p>
+        {{CHART_S04}}
+      </div>
+
+      <div class="two">
+        <div>
+          <p class="label">The hour at S04</p>
+          <ol class="steps">
+            <li><b>Look before touching anything.</b> Photograph the white shield (the stack of plates around the thermometer) from all sides. Is there paint on the shield itself or in its gaps? How close is the new white fence, and on which side?</li>
+            <li><b>If it's sunny,</b> hold a reference thermometer in the shade beside the shield for 10–15 minutes and note both readings: that shows on the spot how far off it is.</li>
+            <li><b>Fix what you find:</b> clean or swap the shield, or move it away from the fence. Note what changed, and when.</li>
+            <li><b>Last five minutes:</b> check the rain funnel is clear (leaves and a nest blocked it until 2&nbsp;April). A leaf guard would stop it happening again.</li>
+          </ol>
+        </div>
+        <div class="aside">
+          <p class="label">Why not Valley Library (S03)?</p>
+          <p>Its thermometer is failing too, but <i>loudly</i>: it writes impossible values like 85&nbsp;°C, or freezes on one number for days. Those are easy to catch and remove, so they can't sneak into the summary. S03 has lost 8&nbsp;% of its temperatures; S04 more than half, and worse each week.</p>
+          <p>S03 is next. It looks like a loose plug on the thermometer cable, which a volunteer could reseat.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="q">
+    <div class="num">2</div>
+    <div>
+      <p class="ask">Which data is good enough for the spring summary?</p>
+      <h2>Nearly all of it</h2>
+      <p>Of 48 station-and-measurement records, 42 can be used as they are and 2 after a correction we have already worked out. Only 4 need dates left out, and only S04's temperature costs much.</p>
+      <div class="gridwrap">
+      <table class="grid">
+        <colgroup><col style="width:40mm"><col style="width:22mm"><col style="width:19mm"><col style="width:27mm"><col style="width:26mm"><col style="width:23mm"><col></colgroup>
+        <thead><tr><th>Station</th><th>Temperature</th><th>Humidity</th><th>Pressure</th><th>Wind</th><th>Rain</th><th>Sunshine</th></tr></thead>
+        <tbody>
+          <tr><td class="st"><b>S01</b> <span>Saddle Ridge Hut</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S02</b> <span>North Mesa School</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m fix"><i>◐</i><small>−6.7 from 21 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S03</b> <span>Valley Library</span></td>
+            <td><span class="m out"><i>✕</i><small>18–21 Mar*</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S04</b> <span>Foothills Garden</span></td>
+            <td><span class="m out"><i>✕</i><small>from 15 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m out"><i>✕</i><small>23 Mar–2 Apr</small></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S05</b> <span>Eastside Rec Centre</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m out"><i>✕</i><small>7–11 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S06</b> <span>South Hills Fire Station</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S07</b> <span>Riverbend Farm</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m fix"><i>◐</i><small>×3.6 from 26 Mar</small></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+          <tr><td class="st"><b>S08</b> <span>Plains Grange Hall</span></td>
+            <td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td><td><span class="m ok"><i>✓</i></span></td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p class="gridnote">* and four single impossible readings. S06's times and S08's repeated day are already put right. S08 has no readings for 16–17 March: skip those two days' totals.</p>
+      <div class="key"><span class="m ok"><i>✓</i> use as it is</span><span class="m fix"><i>◐</i> use with the correction shown</span><span class="m out"><i>✕</i> leave out the dates shown</span></div>
+    </div>
+  </div>
+
+  <div class="foot"><span>All times and dates are local (Mountain time).</span><span>Details overleaf · every flagged problem is listed in flags.csv</span></div>
+</section>
+
+<!-- ============================== PAGE 2 ============================== -->
+<section class="sheet">
+  <div class="mast"><span><b>Station by station</b> &nbsp;·&nbsp; what happened, in the volunteers' own words where we have them</span><span>page 2 of 2</span></div>
+  <div style="height:4mm"></div>
+
+  <div class="cols">
+    <div class="stn">
+      <div class="hd"><span class="id">S01</span> Saddle Ridge Hut <span class="tag">odd but fine</span></div>
+      <p>Always the coldest and windiest, with the lowest pressure: at 2,913&nbsp;m that's expected. In mid-March and early April it ran a further 3–4&nbsp;°C colder than its height explains. It was snowing up there and hardly anywhere else (11&nbsp;mm in one week against 2&nbsp;mm at the others), and the volunteer was <q>snowed in</q> on 31&nbsp;March. The change came on gradually, like weather, not suddenly like a fault. We have kept it.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S02</span> North Mesa School <span class="tag">corrected</span></div>
+      <p>On 21&nbsp;March the pressure reading <q>looked a bit off</q> to the science teacher, and the board was swapped for the spare, uncalibrated. The surprise: <b>the original board was right.</b> S02 sits 100&nbsp;m above Valley Library, which should make its pressure about 10 lower, and before the swap it was exactly that. The spare reads 6.7 too high, so we subtract 6.7. (Pressure up here is about 835; the 1013 on TV weather is adjusted to sea level, which is probably why it looked wrong.)</p>
+      <div class="figure">
+        <p class="figcap"><b>Pressure at S02 minus Valley Library (S03)</b>, hectopascals</p>
+        {{CHART_S02}}
+      </div>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S03</span> Valley Library <span class="tag">partly left out</span></div>
+      <p>The thermometer drops out now and then: four readings of 85&nbsp;°C or −40&nbsp;°C, and 3½ days (18–21&nbsp;March) stuck on exactly 6.5&nbsp;°C. Humidity carried on normally throughout, so it is the thermometer or its plug, not the logger. Still happening as late as 8&nbsp;April.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S04</span> Foothills Community Garden <span class="tag">visit</span></div>
+      <p>The warm-in-sunshine problem is on page 1. The rain gauge stopped tipping after 23&nbsp;March, so it caught nothing in the big storm of 29–30&nbsp;March. When it was cleaned on 2&nbsp;April at about 10:10, 33&nbsp;mm poured through in half an hour. That is almost exactly the 31&nbsp;mm the neighbours caught meanwhile: the storm's rain, arriving late. Since the cleaning it has matched its neighbours.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S05</span> Eastside Rec Centre <span class="tag">partly left out</span></div>
+      <p>The kids asked <q>why the humidity says 100 all week when it's sunny</q>, and they were right to: from 7 to 11&nbsp;March it read 100–105&nbsp;% while the other stations averaged under 60&nbsp;%. A wet sensor; it dried out by itself and has been normal since. Separately, the install sheet puts the station 20&nbsp;km south of where its own GPS says it is.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S06</span> South Hills Fire Station <span class="tag">corrected</span></div>
+      <p>After the battery swap on 24&nbsp;March the clock <q>showed the right time</q>, and it did: local time. The network keeps its records in UTC, six hours ahead, so everything since was stamped six hours early. Both the GPS and the timing of the midday sun agree on exactly 6&nbsp;hours. We have shifted the times back.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S07</span> Riverbend Farm <span class="tag">corrected</span></div>
+      <p>The replacement anemometer fitted on 26&nbsp;March (<q>different brand, plugs into the same port</q>) reports metres per second, but the logger records it as km/h, so wind has read about a quarter of the truth since. Multiplying by 3.6 puts it back in line with the neighbours.</p>
+    </div>
+
+    <div class="stn">
+      <div class="hd"><span class="id">S08</span> Plains Grange Hall <span class="tag">gap</span></div>
+      <p>Nothing arrived from 08:00 on 16&nbsp;March to 19:30 on 17&nbsp;March, while the data plan was empty. And the website really did show <q>the same day twice</q>: 5&nbsp;April was sent twice, identically. We keep one copy.</p>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div>
+      <h3>Small jobs, no technician needed</h3>
+      <ul class="jobs">
+        <li><b>S06:</b> ask the volunteer to set the logger clock to UTC (not local time). Until then we can keep shifting the times.</li>
+        <li><b>S07:</b> change the logger's wind setting for the new anemometer, or keep our ×3.6.</li>
+        <li><b>S02:</b> calibrate the spare board, or put the original back, when the kit is available. Our correction holds meanwhile.</li>
+        <li><b>S05:</b> correct the install sheet: latitude 39.754, not 39.57.</li>
+        <li><b>S08:</b> automatic top-up for the data plan. Ask whether the logger keeps its own copy: the missing 36 hours may still be on it.</li>
+      </ul>
+      <p class="how">How this was checked: a program compared each station with its own GPS clock, the position of the sun and the other seven stations, looked for impossible values, stuck sensors and sudden jumps, and matched what it found against the volunteers' notes.</p>
+    </div>
+    <div class="unsure">
+      <h3>What I'm less sure of</h3>
+      <p><b>When S04 started going wrong.</b> It shows clearly from 20&nbsp;March and faintly from the repaint on the 15th, so I've left out everything from the 15th to be safe. Oddly, it doesn't ease on windy days, as a shield problem usually does: one more reason for someone to look.</p>
+      <p><b>S01's cold spells.</b> I'm treating them as real snow weather. A nearby official mountain station would confirm it.</p>
+      <p><b>The two corrections</b> assume the S02 board and S07 anemometer keep behaving the same. They have for three weeks; one check against a calibrated instrument would settle it.</p>
+    </div>
+  </div>
+
+  <div class="foot"><span>Ridgeline Schools Weather Network · data check, 1 March – 11 April 2025</span><span>All times local (Mountain time)</span></div>
+</section>
+
+</body>
+</html>

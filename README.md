@@ -74,6 +74,17 @@ were set because an earlier version raised false alarms here (see `ai_logs/`).
 correction. Volunteer log entries are quoted in the note when one on the same topic falls in
 the flagged period.
 
+## The report
+
+`report.html` (repo root, two A4 pages, print from any browser) answers the coordinator's two
+questions. The words are written by hand in `report/template.html`; the two charts are drawn
+from the data so they can be rebuilt:
+
+```
+python report/build.py path/to/ridgeline_data_pack      # rewrites report.html
+python analysis/evidence.py path/to/ridgeline_data_pack # the numbers behind each judgement call
+```
+
 ## Assumptions
 
 - A gap (no records) is flagged `exclude` on channel `all`: there is nothing to remove, but
