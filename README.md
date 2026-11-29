@@ -1,7 +1,7 @@
-FULL NAME (todo)
-EMAIL (todo)
-VIDEO LINK (todo)
-Run: python check.py <path-to-data-pack>
+Arya Sandeep Borhade  
+aryaborhade20@gmail.com  
+Video: https://drive.google.com/file/d/1-03yXQoVaqecl59Ufgo3XOJaie1gYi-P/view?usp=sharing  
+Run: `python check.py <path-to-data-pack>`
 
 # Ridgeline network data checker
 
@@ -16,7 +16,7 @@ pip install -r requirements.txt        # pandas, numpy
 python check.py path/to/ridgeline_data_pack
 ```
 
-Takes a few seconds. Runs on any pack in the same format: nothing is tied to these
+Tested with Python 3.12, pandas 3.0, numpy 2.2. Takes a few seconds. Runs on any pack in the same format: nothing is tied to these
 stations or dates. `gps/` and `maintenance_log.md` are optional (checks that need them are skipped).
 
 ## What each check does
@@ -67,8 +67,9 @@ and scores it against the answer key: right station, channel, time, diagnosis an
 | C | a different network: 6 stations, new ids, every date a year later (GPS sentence dates rewritten with new checksums), pressure and mph faults |
 
 Current result: 16/16 planted faults found, 0 false alarms, 0 of the real pack's flags lost.
-It also reports false alarms against the real pack's own flags; several thresholds below
-were set because an earlier version raised false alarms here (see `ai_logs/`).
+It also reports false alarms against the real pack's own flags. Several thresholds in the
+checks above (faults must last 2+ days; unexplained wind factors need 3x) were set because an
+earlier version raised false alarms or lost a real flag here; the history is in `ai_logs/`.
 
 `correct` rows say how in the note. Times in `flags.csv` are true UTC, i.e. after any clock
 correction. Volunteer log entries are quoted in the note when one on the same topic falls in
@@ -91,6 +92,15 @@ python analysis/evidence.py path/to/ridgeline_data_pack # the numbers behind eac
   daily figures for those dates are incomplete.
 - When a station's level changes, the segment that agrees best with the neighbours (after
   allowing for height) is taken as correct.
+- Logger timestamps mark the **end** of each 10-minute interval (as the pack README says);
+  GPS RMC time is the truth for the clock.
+- `start_utc`/`end_utc` are true UTC after any clock correction, so a corrected station's flags
+  line up with everyone else's.
+- When a problem builds up gradually and a volunteer note about the same thing falls up to a
+  week before it becomes detectable, exclusion starts at the note's date (to be safe).
+- `keep` rows are only written for things a reader would likely question (e.g. S01 running
+  much colder than its height explains); normal weather is not listed.
+- The coordinator thinks in local time, so the report uses Mountain time; `flags.csv` stays in UTC.
 
 ## Known limits
 
@@ -105,4 +115,15 @@ python analysis/evidence.py path/to/ridgeline_data_pack # the numbers behind eac
 
 ## What I did not get to
 
-(todo)
+- **Wind direction** is only checked for being stuck. I looked at S07's direction before and
+  after the anemometer swap, but stations 50 km apart differ too much to tell an offset vane
+  from real weather.
+- **Humidity drift** (a sensor slowly reading low) has no check; only stuck / saturated / impossible.
+- **A wind sensor stuck at zero while the neighbours are windy** (frozen cups) is caught only
+  if it repeats one value; a dedicated calm-vs-neighbours check would be better.
+- **Neighbours are "all other stations"**, not the nearest few by distance and height. Fine for
+  8 stations within ~130 km; wrong for a big network.
+- **No automatic choice of technician visit**: the checker lists problems; deciding which matters
+  most is in `DECISIONS.md` and the report, by hand.
+- The correction factors (S02 -6.7 hPa, S07 x3.6) are written in the notes but no corrected
+  data file is produced.
